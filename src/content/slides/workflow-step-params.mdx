@@ -1,7 +1,7 @@
 ---
-title: 'Exposing Step Parameters in the Simple Workflow Run Form'
-description: 'Issue and spike recap: set a few tool parameters at run time without the legacy expanded form'
-date: '2026-10-25'
+title: 'Step Parameter Overrides for Workflow Runs'
+description: 'Set a few tool parameters when running a workflow: a nested invocation API field, and a run-form picker with a list and a workflow view'
+date: '2026-11-03'
 tags: ['galaxy', 'workflows', 'usability']
 transition: 'slide'
 showControls: true
@@ -13,11 +13,11 @@ theme: 'galaxy'
 
 <section class="galaxy-cover vstack" data-background-gradient="linear-gradient(135deg, #2c3143 0%, #25537b 100%)">
 
-<h1>Exposing Step Parameters<br />in the Simple Run Form</h1>
+<h1>Step Parameter Overrides<br />for Workflow Runs</h1>
 
-<div class="lede">An issue to file, and two spikes that test it</div>
+<div class="lede">Change a few tool settings at run time, without the legacy form</div>
 
-<div class="source">John Chilton</div>
+<div class="source">John Chilton · galaxyproject/galaxy#24454</div>
 
 </section>
 
@@ -40,201 +40,301 @@ theme: 'galaxy'
   </div>
   <div class="card card-gold">
     <div class="card-eyebrow">Reruns stuck there</div>
-    <div class="card-body">Four fixes make step parameters round-trip, but a rerun of such a run is forced back into the legacy form. I've held them back.</div>
+    <div class="card-body">A rerun of such a run has to reopen the legacy form, or the parameters it set would be lost.</div>
   </div>
 </div>
 
-<div class="callout measure">The API can already set any of these parameters. What's missing is a light way to set <em>a few</em>.</div>
+<div class="callout measure">The API can already set any of these parameters. What's missing is a light way to set <em>a few</em>, and a record of which ones.</div>
 
-<aside class="notes">[Sources] RERUN_ISSUE.md "Problem" and "Recording exposed parameters" (galaxy-brain vault/projects/workflow_applications/); RERUN_UX.md "Problem" (the full form records every unconnected param, so rerunHasStepParameters pins reruns to the expanded form). Fixes: galaxyproject/galaxy #24178 (subworkflow export keys), #24175, #24176 (import re-keys), #24177 (rerun prefills; forces the expanded form when an invocation has step parameters). The issue's "hundreds of unchanged defaults" is illustrative; no parameter count or render timing was measured, so the slide doesn't give one. No user reports are linked in the sources: "users" here is the issue's "some users".</aside>
+<aside class="notes">[Sources] Issue galaxyproject/galaxy#24454 "Problem". The legacy expanded form sends every unconnected tool parameter through the legacy parameters field, so a rerun can't tell which were changed, and #24177 pins such reruns to the expanded form. No parameter counts or render timings were measured, so the slide doesn't give one.</aside>
 
 </section>
 
-{/* SLIDE 3 — the proposal */}
+{/* SLIDE 3 — the shape */}
 
 <section class="vstack">
 
-<div class="eyebrow">The proposal</div>
+<div class="eyebrow">The solution</div>
 
-<h2>Pick a few parameters. Send only those.</h2>
+<h2>Pick a few parameters. Send and record only those.</h2>
 
 <div class="flow">
-  <div class="flow-node">Picker<br /><span style="font-weight: 400; font-size: 0.8em;">steps → parameters</span></div>
+  <div class="flow-node">Picker<br /><span style="font-weight: 400; font-size: 0.8em;">list or workflow view</span></div>
   <span class="flow-arrow">→</span>
   <div class="flow-node">Cards<br /><span style="font-weight: 400; font-size: 0.8em;">in the simple form</span></div>
   <span class="flow-arrow">→</span>
-  <div class="flow-node">Invocation<br /><span style="font-weight: 400; font-size: 0.8em;">records exposed keys</span></div>
+  <div class="flow-node">Overrides<br /><span style="font-weight: 400; font-size: 0.8em;">one API field, recorded</span></div>
   <span class="flow-arrow">→</span>
   <div class="flow-node">Rerun<br /><span style="font-weight: 400; font-size: 0.8em;">re-shows them</span></div>
 </div>
 
-<div class="body measure">Each parameter has one key, <code>&lt;order_index&gt;|&lt;prefixed_name&gt;</code>, the same one the invocation request export already uses. Links, rerun and submission share it.</div>
+<div class="body measure">One new invocation field, <code>step_parameter_overrides</code>, carries just the chosen parameters. The run form, run links and reruns all speak it.</div>
 
-<div class="note">Everything not picked uses the workflow's saved values.</div>
+<div class="note">Everything not picked keeps the workflow's saved values.</div>
 
-<div class="callout callout-navy callout-sm measure">To decide: file this as an issue? Pick parameters from a tree, or from the graph?</div>
-
-<aside class="notes">[Sources] RERUN_ISSUE.md "Proposal", "Exposure key", "Recording exposed parameters", "Rerun". Subworkflow keys add one index per level: &lt;outer&gt;|&lt;inner&gt;|name. order_index is 0-based, like inputs_by: "step_index". The two questions are the branch record's "Decision" (index.md) and the two spikes.</aside>
+<aside class="notes">[Sources] Branch workflow_step_parameter_overrides (jmchilton/galaxy); design in the #24454 comment. The recorded overrides are the exposed set: there's no separate list of exposed keys.</aside>
 
 </section>
 
-{/* SLIDE 4 — spike 1 tree picker */}
+{/* SLIDE 4 — the API */}
+
+export const REQUEST = `POST /api/workflows/{workflow_id}/invocations
+{
+  "inputs": {...},
+  "inputs_by": "step_index",
+  "step_parameter_overrides": {
+    "2": {"queries": [{}, {"column_name": "c3"}]},
+    "3": {
+      "1": {"cond": {"min": 5}},
+      "4": {"advanced": {"label": "tuned"}}
+    }
+  }
+}`;
 
 <section class="vstack vstack-tight">
 
-<div class="eyebrow">Spike 1 · tree picker</div>
+<div class="eyebrow">The API</div>
 
-<h2>A parameter tree that reads like the tool form</h2>
+<h2>A dedicated, nested field</h2>
 
-<img class="fig fig-tall fig-framed" src="/slides/workflow-step-params/tree-picker.png" alt="Add step parameters modal listing Step 2: echo with checkboxes for Threshold, Mode, Verbose flag, Run label and repeat Column names, each showing what the workflow sets it to; Column and Filter type are greyed out with lock icons; Add (3) button" />
-
-<a class="ref-link" href="https://github.com/jmchilton/galaxy/tree/workflow_run_exposed_step_params">jmchilton/galaxy · workflow_run_exposed_step_params ↗</a>
-
-<aside class="notes">[Sources] Screenshot from Playwright test test_add_step_parameters_and_run (lib/galaxy_test/selenium/test_workflow_run_exposed_step_params.py), branch head a6e08520821, cropped. Scalar params are selectable; data params, conditional selectors and data-dependent params (Column) are locked. Repeats show existing instances only. "Reads like the tool form": LESSONS_LEARNED.md UI lesson 1 (judged on a tool with about 10 params).</aside>
-
-</section>
-
-{/* SLIDE 5 — row details */}
-
-<section class="vstack vstack-tight">
-
-<div class="eyebrow">Spike 1 · rows</div>
-
-<h2>Rows show values, help and why a row is locked</h2>
-
-<div class="split split-wide-right">
-  <img class="fig fig-fill fig-framed" src="/slides/workflow-step-params/row-help.png" alt="Threshold row with its help popover open, reading Scores below this are dropped" />
-  <img class="fig fig-fill fig-framed" src="/slides/workflow-step-params/row-locked-conditional.png" alt="Locked Filter type row with a tooltip reading Changing this would change which parameters below apply. Set it in the expanded form." />
+<div class="split split-wide-left">
+  <pre class="code-block code-block-sm"><code>{REQUEST}</code></pre>
+  <div>
+    <ul class="tight body">
+      <li>Keys are step <code>order_index</code>, as with step-indexed inputs.</li>
+      <li>A tool step takes nested tool state, the 21.01 and gxformat2 shape.</li>
+      <li>A subworkflow step takes its inner workflow's overrides, as deep as it goes.</li>
+    </ul>
+  </div>
 </div>
 
-<div class="body measure">A conditional's selector is locked: changing it would change which parameters apply. Only the current case's children can be picked. Internal keys are never shown.</div>
+<div class="note">Legacy <code>parameters</code> stays as it is for the expanded form and existing clients. Overrides apply on top of it.</div>
 
-<aside class="notes">[Sources] Screenshots exposed_step_params_picker_help and exposed_step_params_picker_locked_conditional from the same Playwright test, which asserts the popover text, the tooltip text and that "1|threshold" is absent from the row. Commit a6e08520821 "Spike tree polish". Leftover: the filter box still matches the hidden keys.</aside>
+<aside class="notes">[Sources] api_design.md, as posted to #24454; StepParameterOverridesField in lib/galaxy/schema/workflows.py. Step "3" in the example is a subworkflow whose inner steps 1 and 4 are tools. Repeat lists merge by position, so the empty object leaves the first query alone.</aside>
 
 </section>
 
-{/* SLIDE 6 — cards */}
+{/* SLIDE 5 — semantics */}
+
+<section class="vstack">
+
+<div class="eyebrow">Semantics</div>
+
+<h2>Strict on the way in, recorded on the way out</h2>
+
+<div class="cards cards-2 measure-lg cards-tight">
+  <div class="card"><div class="card-title">Merges</div><div class="card-body card-body-sm">Into the step's saved state. Repeats merge by position and never gain instances. Switching a conditional's case fills that case's defaults.</div></div>
+  <div class="card"><div class="card-title">Strict</div><div class="card-body card-body-sm">400 for an unknown step or parameter, an inactive case, a missing repeat index, or data, connected or batch values. Errors name the path, like <code>2/cond/pattern</code>.</div></div>
+  <div class="card"><div class="card-title">Recorded</div><div class="card-body card-body-sm">Stored with the invocation request. <code>/request</code> returns it and export/import carries it. No migration.</div></div>
+  <div class="card card-grey"><div class="card-title">Same engine</div><div class="card-body card-body-sm">Translated into the same per-step map legacy <code>parameters</code> produces, so scheduling and subworkflow invocation don't change.</div></div>
+</div>
+
+<aside class="notes">[Sources] lib/galaxy/workflow/step_parameter_overrides.py; API tests test_invalid_overrides_rejected and test_invalid_subworkflow_overrides_rejected (18 rejection cases plus value errors), test_overrides_switch_conditional_case_uses_case_defaults and test_overrides_survive_invocation_export_and_import. Value errors come back in err_data keyed by step index, nested under subworkflow steps the same way overrides are.</aside>
+
+</section>
+
+{/* SLIDE 6 — list picker */}
 
 <section class="vstack vstack-tight">
 
-<div class="eyebrow">Spike 1 · run form</div>
+<div class="eyebrow">Run form · picker</div>
+
+<h2>Choose from a list that reads like the tool form</h2>
+
+<img class="fig fig-tall fig-framed" src="/slides/workflow-step-params/picker-list.png" alt="Choose step parameters modal: a filter box, then Step 3: echo with checkboxes for Threshold, Mode, Verbose flag, Run label and two Column name rows, each with a workflow sets to hint; locked Column and Filter type rows, one showing the tooltip Changing this would change which parameters below apply; an Open workflow view button" />
+
+<div class="note">Locked rows say why: a conditional's selector, or options that depend on a data input.</div>
+
+<aside class="notes">[Sources] Screenshot from Playwright test test_choose_step_parameters_and_run (lib/galaxy_test/selenium/test_workflow_run_step_parameter_overrides.py). The filter matches step, tool and parameter labels. Repeats list their existing instances.</aside>
+
+</section>
+
+{/* SLIDE 7 — workflow view */}
+
+<section class="vstack vstack-tight">
+
+<div class="eyebrow">Run form · picker</div>
+
+<h2>Or pop out the workflow view</h2>
+
+<img class="fig fig-framed" src="/slides/workflow-step-params/workflow-view.png" alt="Workflow view of the picker: a read-only graph where the selected 3: echo node reads 2 of 7 parameters chosen and 4: echo_connected reads 6 parameters to choose from; a step dropdown and the Step 3: echo parameter list on the right; a Back to list button" />
+
+<div class="body measure">Click a node to list its parameters. Both views edit the same selection, so you can switch back and forth before applying.</div>
+
+<aside class="notes">[Sources] Screenshot from test_choose_in_workflow_view_and_run; test_list_and_workflow_view_share_picked_parameters. The graph is the invocation-mode editor graph in its own store scope, so clicks don't move the run form's active step. The step dropdown gives keyboard access.</aside>
+
+</section>
+
+{/* SLIDE 8 — subworkflows */}
+
+<section class="vstack vstack-tight">
+
+<div class="eyebrow">Subworkflows</div>
+
+<h2>Inner steps are first-class, in both views</h2>
+
+<div class="split split-wide-right">
+  <img class="fig fig-fill fig-framed" src="/slides/workflow-step-params/picker-subworkflow.png" alt="List picker: Step 2: nested groups its inner step nested › Step 2: echo, with Threshold checked" />
+  <img class="fig fig-fill fig-framed" src="/slides/workflow-step-params/workflow-view-subworkflow.png" alt="Workflow view with subworkflow node 2: nested selected, reading 2 of 7 parameters chosen; the panel lists nested › Step 2: echo" />
+</div>
+
+<div class="body measure">Labels carry the path, like "nested › Step 2: echo". Overrides nest the same way on the wire.</div>
+
+<aside class="notes">[Sources] Screenshots from test_choose_subworkflow_step_parameter and test_list_and_workflow_view_share_picked_parameters. Run form data now includes subworkflow_steps recursively, built once per request. API tests cover overrides one and two subworkflow levels deep.</aside>
+
+</section>
+
+{/* SLIDE 9 — cards */}
+
+<section class="vstack vstack-tight">
+
+<div class="eyebrow">Run form · cards</div>
 
 <h2>Each pick becomes a card with the tool's own widget</h2>
 
-<img class="fig fig-framed" src="/slides/workflow-step-params/cards.png" alt="Simple run form with a Step parameters (3) section holding cards for Threshold, Query 2 Column name and cond Minimum value, each showing the saved value and a remove button" />
+<img class="fig fig-framed" src="/slides/workflow-step-params/cards.png" alt="Step parameters (4) section with cards for Threshold, Mode, Query 2 Column name and Filter type Minimum value, each headed by its step path, the saved value and a remove button" />
 
-<div class="note">Each card is a one-input tool form: validation, widget and parsing come free.</div>
+<div class="note">Each card is a one-input tool form, so validation, widgets and help come free. Remove a card to go back to the saved value.</div>
 
-<aside class="notes">[Sources] Screenshot exposed_step_params_cards. Card rendering through a one-input FormDisplay: LESSONS_LEARNED.md UI lesson 2. The test removes the Column name card, submits, and checks the job echoes threshold=0.9, cond.min=5 and the saved column c2, and that the invocation request records exposed_step_parameters ["1|threshold", "1|cond|min"].</aside>
+<aside class="notes">[Sources] Screenshot from test_choose_step_parameters_and_run, which submits, checks the job echoes the new values, and checks that /request records only the chosen overrides.</aside>
 
 </section>
 
-{/* SLIDE 7 — rerun */}
+{/* SLIDE 10 — errors */}
 
 <section class="vstack vstack-tight">
 
-<div class="eyebrow">Spike 1 · rerun</div>
+<div class="eyebrow">Run form · errors</div>
 
-<h2>Rerun brings the same parameters back</h2>
+<h2>Server errors land on the card they belong to</h2>
+
+<img class="fig fig-tall fig-framed" src="/slides/workflow-step-params/card-error.png" alt="Run form after a rejected submission: a red alert reading Fix the step parameters marked below; the Run label card inside nested › Step 2: echo › Advanced has a red border and the message Parameter 'label': Run labels are lowercase; the Threshold card has no error" />
+
+<aside class="notes">[Sources] Screenshot from test_server_errors_land_on_their_cards. The server's nested err_data is mapped back onto cards, including inside subworkflows. The random workflow name in the header comes from the test helper.</aside>
+
+</section>
+
+{/* SLIDE 11 — rerun */}
+
+<section class="vstack vstack-tight">
+
+<div class="eyebrow">Rerun</div>
+
+<h2>Reruns stay in the simple form</h2>
 
 <div class="split">
-  <img class="fig fig-framed" src="/slides/workflow-step-params/rerun-prefilled.png" alt="Rerun form showing two step parameter cards, Threshold 0.75 and Minimum value 3, labelled original run" />
-  <img class="fig fig-fill fig-framed" src="/slides/workflow-step-params/rerun-row-action.png" alt="Invocation job parameters table with a rerun icon beside the Threshold, Mode and Verbose flag rows but not Column" />
+  <img class="fig fig-framed" src="/slides/workflow-step-params/rerun-prefilled.png" alt="Rerun form showing two step parameter cards inside nested › Step 2: echo, Threshold 0.75 and Minimum value 3, each labelled original run" />
+  <img class="fig fig-framed" src="/slides/workflow-step-params/rerun-with-this-changed.png" alt="Invocation Job Parameters table with a rerun icon beside each overridable row; the Minimum value icon shows the tooltip Rerun the workflow with this parameter changed" />
 </div>
 
-<div class="body measure">Left: rerun re-shows the recorded keys, prefilled. Right: "rerun with this changed" from an invocation's job parameters.</div>
+<div class="body measure">Left: a rerun re-shows the recorded overrides, prefilled. Right: "Rerun with this changed" from any overridable job parameter.</div>
 
-<aside class="notes">[Sources] Tests test_rerun_reshows_exposed_step_parameters and test_rerun_with_this_changed. Runs with step parameters but no recorded keys keep #24177's expanded-form fallback (test_rerun_without_exposed_keys_stays_expanded). A rerun icon on every row is noisy; a hover icon or one button may read better.</aside>
+<aside class="notes">[Sources] Screenshots from test_rerun_reshows_step_parameter_overrides and test_rerun_with_this_changed. Job parameter rows carry a path when the parameter can be overridden, so data, column and conditional selector rows have no icon. The action is hidden for jobs of subworkflow invocations for now.</aside>
 
 </section>
 
-{/* SLIDE 8 — spike 2 graph picker */}
+{/* SLIDE 12 — links */}
+
+export const LINK = `/workflows/run?id=…&step_parameter_overrides=
+  {"2": {"cond": {"min": 7, "pattern": null},
+         "column": null, "threshold": null}}`;
 
 <section class="vstack vstack-tight">
 
-<div class="eyebrow">Spike 2 · graph picker</div>
+<div class="eyebrow">Links</div>
 
-<h2>Same rows, picked from the graph</h2>
+<h2>A link can preset cards</h2>
 
-<img class="fig fig-tall fig-framed" src="/slides/workflow-step-params/graph-picker.png" alt="Pick step parameters from the workflow graph modal: a read-only graph with a table input, an echo tool node reading 2 of 7 parameters picked and a locked nested subworkflow node; the echo step's parameter list on the right" />
+<div class="split split-wide-right">
+  <img class="fig fig-fill fig-framed" src="/slides/workflow-step-params/link-preset.png" alt="Step parameters (2) section opened from a link: an orange warning lists Filter type › pattern and Column as parameters that can't be set, with reasons; cards for Threshold at its saved 0.5 and Minimum value preset to 7" />
+  <div>
+    <pre class="code-block code-block-sm"><code>{LINK}</code></pre>
+    <div class="body">The same object as the API, URL-encoded. <code>null</code> shows a card with the saved value.</div>
+    <div class="note" style="margin-top: 0.8em;">Parameters that can't be set are listed with the reason and dropped. The run isn't blocked.</div>
+  </div>
+</div>
 
-<a class="ref-link" href="https://github.com/jmchilton/galaxy/tree/workflow_run_exposed_step_params_alt_graph_picker">jmchilton/galaxy · …_alt_graph_picker ↗</a>
-
-<aside class="notes">[Sources] Branch head 1c4e9534043, stacked on spike 1. Screenshot from test_pick_from_graph_deselect_and_run (lib/galaxy_test/selenium/test_workflow_run_step_param_graph_picker.py). Clicking a node lists that step's rows (same component as the tree); picking is select/deselect and Apply sets the whole set.</aside>
+<aside class="notes">[Sources] Screenshot from test_link_with_preset_and_unusable_parameters; the JSON is shown decoded. Invalid JSON gets its own warning. The submission records cond.min 7 and threshold 0.5.</aside>
 
 </section>
 
-{/* SLIDE 9 — subworkflow lock */}
+{/* SLIDE 13 — legacy form */}
 
 <section class="vstack vstack-tight">
 
-<div class="eyebrow">Spike 2 · subworkflows</div>
+<div class="eyebrow">Legacy form</div>
 
-<h2>Locking subworkflows drops working overrides</h2>
+<h2>The expanded form says why it's there</h2>
 
-<img class="fig fig-framed" src="/slides/workflow-step-params/graph-subworkflow-dropped.png" alt="Red alert: Subworkflow parameters will not be sent, listing key 2|1|threshold, above a Minimum value card" />
+<div class="split">
+  <img class="fig fig-framed" src="/slides/workflow-step-params/legacy-rerun-alert.png" alt="Orange alert at the top of the expanded form: This is the legacy workflow run form. The original run didn't record which tool step parameters were chosen, so the full form is shown." />
+  <img class="fig fig-framed" src="/slides/workflow-step-params/link-expanded-form.png" alt="Orange alert in the expanded form: This form can't preset the step parameters the link asks to change. Set them in their steps below, listing Step 3: echo › Threshold and Step 3: echo › Filter type › Minimum value" />
+</div>
 
-<div class="callout callout-warn measure">The server already applies inner subworkflow keys. A rerun of a run that set one silently falls back to the saved value.</div>
+<div class="body measure">Runs made with legacy <code>parameters</code> still rerun in the expanded form. A link opened there names the parameters it wanted changed.</div>
 
-<aside class="notes">[Sources] Screenshot from test_link_subworkflow_key_is_dropped_with_warning (alt branch). Inner keys (parameters["&lt;outer&gt;"]["&lt;inner&gt;|name"]) apply one and two levels deep per the spike's API probes (RERUN_ISSUE.md G3). The raw key in the alert is a known leftover.</aside>
+<aside class="notes">[Sources] Screenshots from test_workflow_rerun_prefills_expanded_form (the #24177 alert, reworded) and test_link_in_expanded_form_lists_its_parameters. A rerun whose overrides switched a conditional's case also opens the expanded form, since cards can't show a switched case (test_rerun_with_switched_conditional_case_stays_expanded).</aside>
 
 </section>
 
-{/* SLIDE 10 — comparison */}
+{/* SLIDE 14 — delivery */}
 
 <section class="vstack">
 
-<div class="eyebrow">Comparison</div>
+<div class="eyebrow">Delivery</div>
 
-<h2>The graph only helps find the step</h2>
+<h2>API first, so it can land on its own</h2>
+
+<div class="flow">
+  <div class="flow-node">API PR<br /><span style="font-weight: 400; font-size: 0.8em;">5 commits on dev</span></div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-node">Run form PR<br /><span style="font-weight: 400; font-size: 0.8em;">picker, cards, rerun, links</span></div>
+</div>
+
+<div class="cards cards-3 measure-lg">
+  <div class="card"><div class="card-title card-title-lg">14</div><div class="card-body">API tests: merging, nesting, strict errors, recording, export/import</div></div>
+  <div class="card"><div class="card-title card-title-lg">11</div><div class="card-body">Playwright E2E tests, from picking to rerun</div></div>
+  <div class="card card-gold"><div class="card-title card-title-lg">~2,000</div><div class="card-body">Production lines: about 550 server, 1,400 client</div></div>
+</div>
+
+<a class="ref-link" href="https://github.com/jmchilton/galaxy/tree/workflow_step_parameter_overrides">jmchilton/galaxy · workflow_step_parameter_overrides ↗</a>
+
+<aside class="notes">[Sources] implementation_debrief.md. The bottom 5 commits (a baseline test for the subworkflow error shape, a refactor of the run form's tool step model, and 3 API commits) are also on jmchilton/galaxy workflow_step_parameter_overrides_api, on dev. The run form commits sit on #24177. Tests are local runs; fork CI is pending. Also 3 unit tests, and the touched vitest suites (249 tests) pass.</aside>
+
+</section>
+
+{/* SLIDE 15 — scope and next */}
+
+<section class="vstack">
+
+<div class="eyebrow">Scope</div>
+
+<h2>What's in, and what's next</h2>
 
 <div class="cards cards-2 measure-lg">
   <div class="card">
-    <div class="card-title">Tree picker</div>
+    <div class="card-title">Can override</div>
     <ul class="tight card-body">
-      <li>Filter finds a parameter across steps</li>
-      <li>Subworkflow overrides re-shown and re-sent</li>
-      <li>One modal, no editor changes</li>
-      <li>Add-only: take select/deselect from the graph</li>
+      <li>Text, number, boolean, select and color parameters</li>
+      <li>Inside sections, existing repeat instances and the active case</li>
+      <li>In subworkflows, at any depth</li>
+      <li>A conditional's case, through the API</li>
     </ul>
   </div>
-  <div class="card card-gold">
-    <div class="card-title">Graph picker</div>
+  <div class="card card-grey">
+    <div class="card-title">Next</div>
     <ul class="tight card-body">
-      <li>Find a step by its place in the graph</li>
-      <li>Select/deselect in the picker</li>
-      <li>No search across steps</li>
-      <li>Subworkflow overrides dropped on rerun</li>
-      <li>Own store scope, new editor-node prop</li>
+      <li>Column parameters, once their data input is chosen</li>
+      <li>Conditional selectors in the picker</li>
+      <li>"Rerun with this changed" inside subworkflow invocations</li>
+      <li>Drilling into a subworkflow's graph</li>
     </ul>
   </div>
 </div>
 
-<div class="note">Nodes say "2: echo" (1-based); keys say <code>1|threshold</code> (0-based). Never show both.</div>
+<div class="callout callout-navy callout-sm measure">Ask: review the API PR first; the run form follows on #24177.</div>
 
-<aside class="notes">[Sources] RERUN_ISSUE.md "Comparison" table and Spike 2 findings. Client cost per the alt branch: editor nodes gained a prop for counts; the picker needs its own workflow store scope or node clicks move the run form's active step; the datatypes mapper must be read reactively or the picker hangs on "Loading workflow".</aside>
-
-</section>
-
-{/* SLIDE 11 — recommendation and next steps */}
-
-<section class="vstack">
-
-<div class="eyebrow">Recommendation</div>
-
-<h2>Ship the tree, with select/deselect</h2>
-
-<div class="body measure">
-<ul class="tight">
-  <li><strong>Cost:</strong> strict keys (G1), parameter paths (G2), recorded keys (G4). About 20–30 server lines each, no migration. Graph later as an optional view.</li>
-  <li><strong>Risk:</strong> strict keys turn silently ignored keys into 400s. The audit covered only the run/rerun test tools.</li>
-  <li><strong>Gap:</strong> column parameters stay locked in the first pass, and they're probably what users most want to change.</li>
-</ul>
-</div>
-
-<div class="callout measure">Ask: file the issue, then PRs in order: G1, G2&nbsp;+&nbsp;G4 API, client.</div>
-
-<aside class="notes">[Sources] RERUN_ISSUE.md "Recommendation", "API work needed" (G1 audit scope: still check dynamic options, hidden params, __job_resource, old saved states with keys from upgraded tools) and "Picking parameters" (column follow-up); LESSONS_LEARNED.md UI lesson 3 and "Suggested issue edits" 5 ("most likely user complaint"); branch record vault/repositories/galaxy/branches/active/workflow_run_exposed_step_params/index.md "Decision". Line estimates are from the spike, not a review. Full subworkflow listing (G3) is also still to design. Neither spike will be opened as a PR.</aside>
+<aside class="notes">[Sources] implementation_debrief.md "Known gaps and follow-ups". Also known: switching into a case with a required repeat runs with zero instances (legacy parameters behave the same); card errors aren't yet linked to their inputs for screen readers; the form doesn't scroll to the first card with an error.</aside>
 
 </section>
 
@@ -244,138 +344,61 @@ theme: 'galaxy'
 
 </section>
 
-{/* EXTRA — first-pass scope */}
+{/* EXTRA — errors */}
 
-<section class="vstack">
-
-<div class="eyebrow">Scope</div>
-
-<h2>What the first pass can and can't expose</h2>
-
-<div class="cards cards-2 measure-lg">
-  <div class="card">
-    <div class="card-title">Can pick</div>
-    <ul class="tight card-body">
-      <li>Text, integer, float, boolean, select and color parameters</li>
-      <li>Inside sections, existing repeat instances and the active conditional case</li>
-      <li>Inside subworkflows (full listing needs G3)</li>
-    </ul>
-  </div>
-  <div class="card card-grey">
-    <div class="card-title">Not yet</div>
-    <ul class="tight card-body">
-      <li>Conditional selectors (shown locked, with their value)</li>
-      <li>Data, collection and connected inputs</li>
-      <li>Column parameters: follow-up once their data input&nbsp;is&nbsp;set</li>
-      <li>Adding or removing repeat instances</li>
-      <li>Workflows with replacement parameters in tool steps</li>
-    </ul>
-  </div>
-</div>
-
-<aside class="notes">[Sources] RERUN_ISSUE.md "Picking parameters" and G3. Workflows with replacement parameters in tool steps already have the simple form disabled (hasReplacementParameters), per LESSONS_LEARNED.md API lesson 7, so they never reach the picker. Landing requests are also out of scope for the first pass.</aside>
-
-</section>
-
-{/* EXTRA — links */}
-
-<section class="vstack vstack-tight">
-
-<div class="eyebrow">Links</div>
-
-<h2>A link can expose and preset parameters</h2>
-
-<img class="fig fig-framed" src="/slides/workflow-step-params/link-preset-dropped.png" alt="Step parameters (1) section: an orange warning that 1|cond|pattern and 1|column can't be set and will not be sent, above a Minimum value card preset to 7" />
-
-<div class="body measure"><code>step_param=1|cond|min&amp;step_param_value=1|cond|min=7</code> becomes a card set to 7. Keys that can't be set are listed and dropped; the run isn't blocked.</div>
-
-<aside class="notes">[Sources] LESSONS_LEARNED.md "F2, link" screenshot rerun_link_preset_and_dropped.png (cropped), from test_step_param_link_with_preset_and_unknown_key at a6e08520821. The full link also passed step_param=1|cond|pattern and step_param=1|column. The raw keys in the warning are a known leftover (UI lesson 1).</aside>
-
-</section>
-
-{/* EXTRA — unrecorded rerun fallback */}
-
-<section class="vstack vstack-tight">
-
-<div class="eyebrow">Fallback</div>
-
-<h2>Runs without recorded keys still rerun in the legacy form</h2>
-
-<div class="split split-wide-left">
-  <img class="fig fig-fill fig-framed" src="/slides/workflow-step-params/rerun-unrecorded-legacy.png" alt="Top of the legacy workflow run form with an orange alert: This is the legacy workflow run form. The original run set tool step parameters. The simplified form does not support these, so they would be lost." />
-  <div>
-    <div class="body">With #24177 alone, every rerun of a run that set step parameters opens here. With recorded keys, only runs from the expanded form or the API still do.</div>
-    <div class="note" style="margin-top: 0.8em;">The alert should say the run didn't record which parameters were chosen.</div>
-  </div>
-</div>
-
-<aside class="notes">[Sources] Screenshot rerun_unrecorded_expanded.png (cropped) from test_rerun_without_exposed_keys_stays_expanded on the spike branch at a6e08520821; the alert text is #24177's. It's a 2-step test workflow with the echo step collapsed, so it doesn't show how long the form gets on a real workflow. RERUN_ISSUE.md "Rerun"; LESSONS_LEARNED.md UI lesson 5 (alert wording).</aside>
-
-</section>
-
-{/* EXTRA — submission payload */}
-
-export const PAYLOAD = `POST /api/workflows/{workflow_id}/invocations
+export const ERRORS = `HTTP 400
 {
-  "inputs_by": "step_index",
-  "parameters_normalized": true,
-  "parameters": {
-    "2": {"queries_0|column": "c3"},
-    "3": {"1|cond|threshold": 0.05}
-  },
-  "exposed_step_parameters":
-    ["2|queries_0|column", "3|1|cond|threshold"]
+  "err_msg": "...",
+  "err_data": {
+    "1": {"1": {"1": {
+      "threshold": "...",
+      "cond|min": "..."
+    }}}
+  }
 }`;
 
 <section class="vstack vstack-tight">
 
-<div class="eyebrow">Submission</div>
+<div class="eyebrow">Errors</div>
 
-<h2>Existing request shape, plus one list</h2>
+<h2>Value errors nest like the overrides</h2>
 
-<pre class="code-block code-block-sm"><code>{PAYLOAD}</code></pre>
+<div class="split split-wide-left">
+  <pre class="code-block code-block-sm"><code>{ERRORS}</code></pre>
+  <div>
+    <div class="body">Shape errors fail fast, with the path in the message, like <code>1/1/1/thresold</code>: unknown parameter.</div>
+    <div class="body" style="margin-top: 0.8em;">Value errors come from the tool's own checks, keyed by step and nested under each subworkflow step.</div>
+  </div>
+</div>
 
-<div class="note">The field name is a placeholder. An older server ignores it, so the run works and its rerun opens the expanded form.</div>
+<div class="note">Legacy <code>parameters</code> errors inside subworkflows now nest the same way. A baseline test pins the old shape for review.</div>
 
-<aside class="notes">[Sources] RERUN_ISSUE.md "Submission" and G4. "inputs" omitted here for space. The form sends values as strings, so an API run and its UI rerun can record different JSON for the same values.</aside>
+<aside class="notes">[Sources] test_invalid_subworkflow_overrides_rejected (a doubly nested workflow); WorkflowModuleInjector.inject in lib/galaxy/workflow/modules.py now nests inner errors under the subworkflow step's order_index. Leaf keys stay flat tool-state names, as the run form already expects.</aside>
 
 </section>
 
-{/* EXTRA — API gaps */}
+{/* EXTRA — recording */}
 
-<section class="vstack">
+export const RECORDED = `GET /api/invocations/{invocation_id}/request
+{
+  "workflow_id": "...",
+  "inputs_by": "step_index",
+  "inputs": {...},
+  "step_parameter_overrides": {
+    "2": {"cond": {"min": 7}, "threshold": 0.5}
+  }
+}`;
 
-<div class="eyebrow">API work</div>
+<section class="vstack vstack-tight">
 
-<h2>Four server gaps</h2>
+<div class="eyebrow">Recording</div>
 
-<div class="cards cards-2 measure-lg cards-tight">
-  <div class="card"><div class="card-title">G1 · strict keys</div><div class="card-body card-body-sm">Unknown or inactive-case keys are silently ignored today. Return 400, including in subworkflows.</div></div>
-  <div class="card"><div class="card-title">G2 · parameter paths</div><div class="card-body card-body-sm"><code>parameters_display</code> has labels only. Add the path, an exposable flag and the raw value.</div></div>
-  <div class="card card-grey"><div class="card-title">G3 · subworkflow listing</div><div class="card-body card-body-sm">Run data lists only inner runtime parameters. Applying inner keys already works.</div></div>
-  <div class="card"><div class="card-title">G4 · record exposed keys</div><div class="card-body card-body-sm">Store with the request, return from <code>/request</code>, keep through import/export.</div></div>
-</div>
+<h2>The request export round-trips</h2>
 
-<aside class="notes">[Sources] RERUN_ISSUE.md "API work needed". Spike 1 implements G1, G2 and G4; G3 listing not built. G1 audit covered only tools used by the workflow run/rerun Selenium tests.</aside>
+<pre class="code-block code-block-sm"><code>{RECORDED}</code></pre>
 
-</section>
+<div class="body measure">Resubmitting the exported request reproduces the run. Override values aren't repeated in legacy <code>parameters</code>.</div>
 
-{/* EXTRA — tests */}
-
-<section class="vstack">
-
-<div class="eyebrow">Evidence</div>
-
-<h2>What the spikes test</h2>
-
-<div class="cards cards-3 measure-lg">
-  <div class="card"><div class="card-title card-title-lg">10</div><div class="card-body">API tests (tree spike)</div></div>
-  <div class="card"><div class="card-title card-title-lg">5</div><div class="card-body">Playwright E2E (tree), plus 2 for the&nbsp;graph</div></div>
-  <div class="card card-gold"><div class="card-title card-title-lg">22 + 41</div><div class="card-body">Existing step-parameter API and run/rerun Selenium tests still pass with G1 on</div></div>
-</div>
-
-<div class="note">Local runs only; no CI. About 13 of the 41 submit the expanded form.</div>
-
-<aside class="notes">[Sources] RERUN_ISSUE.md Spike 1 "Tests" and Spike 2 "Tests"; branch record index.md Status ("no CI"). Tree spike also has client unit tests for stepParameterTree.ts: RERUN_ISSUE.md says 10, LESSONS_LEARNED.md and spike_debrief.md say 8; the graph alt has 11. Counts are what was run locally at heads a6e08520821 / 1c4e9534043.</aside>
+<aside class="notes">[Sources] services/invocations.py /request; recorded_step_parameter_overrides and request_parameters_without_step_parameter_overrides in step_parameter_overrides.py. Stored as a meta WorkflowRequestInputParameter row; subworkflow invocations record their own slice. A step-rerun feature can resubmit the export with a one-entry override.</aside>
 
 </section>
