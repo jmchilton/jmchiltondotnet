@@ -194,13 +194,29 @@ expect(destinationCard(wizard, "zenodo-repository").text())
 </section>
 
 
-<section class="vstack">
+{/* Try it — tested from a clean checkout */}
 
-<h2>Try at home</h2>
+export const TRY_IT = `git fetch https://github.com/jmchilton/galaxy.git vitest_story_play
+git worktree add --detach ../galaxy-stories FETCH_HEAD
+cd ../galaxy-stories/client
+pnpm install
+pnpm storybook   # http://localhost:6006`;
 
-<blockquote class="body measure left" style="font-size: var(--fs-lede); line-height: 1.45; overflow-wrap: anywhere;">
-  “Yo agent - create a worktree locally with jmchilton's fork of galaxyproject/galaxy on the fork's vitest_story_play branch. Read <a href="https://github.com/jmchilton/galaxy-brain/blob/main/vault/projects/just_jesting_around/STORYBOOK_PITCH.md">https://github.com/jmchilton/galaxy-brain/blob/main/vault/projects/just_jesting_around/STORYBOOK_PITCH.md</a> for context and then start the storybook server and open in my local browser.”
-</blockquote>
+<section class="vstack vstack-tight">
+
+<div class="eyebrow">A minute or two · no Galaxy server</div>
+
+<h2>Try it at home</h2>
+
+<pre class="code-block"><code>{TRY_IT}</code></pre>
+
+<div class="body measure">Open <strong>History › Export › HistoryExportWizard › Suggests Remote File Name</strong>. In the <strong>Interactions</strong> tab, click any step to see the wizard at that moment.</div>
+
+<div class="note measure"><strong>Or tell your agent:</strong> “Create a worktree of galaxyproject/galaxy from the vitest_story_play branch on jmchilton's fork. Read PR #24300 for context, then start Storybook and open the HistoryExportWizard story in my browser.”</div>
+
+<a class="ref-link" href="https://github.com/galaxyproject/galaxy/pull/24300">#24300 · Adopt Storybook for client unit tests ↗</a>
+
+<aside class="notes">[Sources] Steps followed from a clean checkout of vitest_story_play at fb876b0966c on December 27, 2026: install took 32 seconds on Linux with most packages already cached, Storybook listed 591 stories, and the wizard's steps appeared about five seconds after opening its link. Worked with Node 26.13.0; client/.node_version pins 22.20.0.</aside>
 
 </section>
 
