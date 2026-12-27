@@ -147,7 +147,7 @@ export const POPOVER_CSS = `/* Before */
 
 <a class="ref-link" href="https://github.com/galaxyproject/galaxy/issues/24030">#24030 · Real API Responses / Models in Client Unit Tests ↗</a>
 
-<aside class="notes">[Sources] https://github.com/galaxyproject/galaxy/issues/24030; https://github.com/jmchilton/galaxy/tree/vitest_real_api_calls at 0277a85df395 (published October 20, based directly on readability); client/README.md “Recorded API Responses”. The rebase preserved recordings; no new live capture was run. Recorded fixtures are not yet used throughout the Storybook catalog, and fork CI/live-capture validation remains separate work.</aside>
+<aside class="notes">[Sources] https://github.com/galaxyproject/galaxy/issues/24030; https://github.com/jmchilton/galaxy/tree/vitest_real_api_calls at 0277a85df395 (published October 20, on the readability branch as it was then); client/README.md “Recorded API Responses”. The rebase preserved recordings; no new live capture was run. Recorded fixtures are not yet used throughout the Storybook catalog, and fork CI/live-capture validation remains separate work.</aside>
 
 </section>
 
@@ -222,33 +222,33 @@ pnpm storybook   # http://localhost:6006`;
 
 <section class="vstack vstack-tight">
 
-<div class="eyebrow">October 20 snapshot · combined prototype</div>
+<div class="eyebrow">December 27 · every story, strict accessibility</div>
 
-<h2>The checks move — the browser gate matters</h2>
+<h2>Every story passes</h2>
 
 <div class="cards cards-3 measure-lg">
   <div class="card">
     <div class="card-eyebrow">Catalog</div>
-    <div class="card-title">100 files</div>
-    <div class="card-body">583 collected browser stories, including interaction plays.</div>
+    <div class="card-title">592 stories</div>
+    <div class="card-body">In 100 files. Many have a play that clicks through them.</div>
   </div>
   <div class="card card-gold">
-    <div class="card-eyebrow">Strict browser run</div>
-    <div class="card-title">432 / 151</div>
-    <div class="card-body">Passing / failing stories. Accessibility failures remain.</div>
+    <div class="card-eyebrow">What they found</div>
+    <div class="card-title">131 failures</div>
+    <div class="card-body">Accessibility violations and console warnings, nearly all fixed in the client itself.</div>
   </div>
   <div class="card card-grey">
-    <div class="card-eyebrow">Review units</div>
-    <div class="card-title">96 tests</div>
-    <div class="card-body">Per-test play commits, with accessibility annotations folded in.</div>
+    <div class="card-eyebrow">Accessibility exceptions</div>
+    <div class="card-title">None left</div>
+    <div class="card-body">There were 121 in October.</div>
   </div>
 </div>
 
-<div class="callout measure">A passing unit job does not run these plays or axe checks.<br />Browser CI is still required for adoption.</div>
+<div class="callout measure">On this branch, the client unit job runs every story.<br />A broken play, an axe violation or a console warning fails it.</div>
 
-<div class="note">Render-only stories are not interaction checks. Counts are not coverage percentages.</div>
+<div class="note">Counts are not coverage percentages. axe finds only some accessibility problems.</div>
 
-<aside class="notes">[Sources] STORYBOOK_PITCH.md, October 20 snapshot; reviews/combine_play_a11y_2026-10-20/commit_mapping.json and reviews/restack_2026-10-20/a11y_browser_findings.json in galaxy-brain. Combined play tip 3eaa09792d6 equals the exact tested accessibility tree. Strict browser: 100 files, 583 cases, 432 pass/151 fail (149 axe + two interaction timeouts). Both interactions completed on unchanged-source reruns; XML then failed contrast, giving 150 known distinct axe-failing stories across runs, not 150 distinct bugs. Four shared commits precede 96 per-test commits. Affected composed-story units: nine files/128 tests pass; types, scoped style and static build pass. Full play-only run before axe was 578 pass/five failures; all 39 stories in affected files pass isolated reruns. Neither full browser gate is claimed green.</aside>
+<aside class="notes">[Sources] Local run of every story on vitest_story_play, December 27, 2026: 592 of 592 passed, with axe set to fail and no per-story exceptions. Before fix_client_a11y_warnings, the same catalog had 460 of 591 passing: 124 accessibility failures and 7 console warnings, which shared causes and were not 131 distinct bugs. The browser step is in vitest_story_foundation's client-unit.yaml; none of this is merged yet.</aside>
 
 </section>
 
@@ -256,15 +256,15 @@ pnpm storybook   # http://localhost:6006`;
 
 <div class="eyebrow">Runtime tradeoff</div>
 
-<h2>About eight seconds longer overall</h2>
+<h2>The whole catalog takes about four minutes</h2>
 
-<div class="statement measure">Roughly 12% longer</div>
+<div class="statement measure">592 stories on four cores,<br />accessibility checks included</div>
 
 <div class="body measure">Moving checks out of units offsets much of the browser cost.</div>
 
-<div class="note">Earlier local benchmark: smaller catalog, accessibility excluded.<br />The current combined branch has not been benchmarked.</div>
+<div class="note">Earlier comparison, with a smaller catalog and no accessibility checks:<br />about 8 seconds (12%) longer than the unit tests it replaced.</div>
 
-<aside class="notes">[Sources] STORYBOOK_PITCH.md, “Costs / CLI runtime”. October 12–13, 2026 comparison: pre-Storybook 27e6eaab100 versus play 81c4987360d. Mean of the steadier final three runs: about 69 seconds for original units versus 77 seconds for remaining units plus browser stories, run sequentially. The latter includes additional states and checks. This is a local conversion-range comparison, not a whole-suite or current-branch performance guarantee.</aside>
+<aside class="notes">[Sources] Four minutes: full local browser runs on a 4-core Linux machine took 191 and 259 seconds, December 27, 2026. Earlier comparison: STORYBOOK_PITCH.md, “Costs / CLI runtime”. October 12–13, 2026 comparison: pre-Storybook 27e6eaab100 versus play 81c4987360d. Mean of the steadier final three runs: about 69 seconds for original units versus 77 seconds for remaining units plus browser stories, run sequentially. The latter includes additional states and checks. This is a local conversion-range comparison, not a whole-suite or current-branch performance guarantee.</aside>
 
 </section>
 
@@ -318,9 +318,9 @@ pnpm storybook   # http://localhost:6006`;
   </div>
 </div>
 
-<div class="note">150 known axe-failing stories ≠ 150 distinct bugs.<br />Viewport presets alone do not run a screenshot matrix.</div>
+<div class="note">Viewport presets alone do not run a screenshot matrix.</div>
 
-<aside class="notes">[Sources] STORYBOOK_PITCH.md — “Visual checks could protect future migrations” and “Accessibility checks alongside the plays”. Accessibility is consolidated into vitest_story_play at 3eaa09792d6; no separate accessibility lane is maintained. The October 20 strict run and unchanged-source reruns establish 150 distinct known axe-failing stories. The 121 historical TODO exceptions remain without revalidation; some correspond to fixes now upstream and must be reassessed. Legacy todo exceptions do not gate new violations in those stories; browser CI is a separate adoption requirement. Shared-control fixes landed in PR #24046; outstanding failures must not all be called new regressions. Screenshot baselines and visual CI are future work.</aside>
+<aside class="notes">[Sources] STORYBOOK_PITCH.md — “Visual checks could protect future migrations” and “Accessibility checks alongside the plays”. Accessibility checks run on every story in vitest_story_play with no exceptions; the client repairs are in PRs #24046 and #24285 and the fix_client_a11y_warnings branch. Screenshot baselines and visual CI are future work.</aside>
 
 </section>
 
