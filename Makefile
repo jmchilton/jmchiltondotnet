@@ -77,15 +77,14 @@ all: format lint typecheck build
 	@echo "Build complete!"
 
 # Deployment settings
-DEPLOY_USER ?= deploy
-DEPLOY_HOST ?= jmchilton.net
-DEPLOY_PATH ?= /var/www/jmchilton.net
+# From the static-site stack's outputs
+SITE_BUCKET ?=
+SITE_DISTRIBUTION ?=
 
 # Dry run deployment
 deploy-dry: build
-	rsync -avzn dist/ $(DEPLOY_USER)@$(DEPLOY_HOST):$(DEPLOY_PATH)/
+	infra/sync-site.sh dist "$(SITE_BUCKET)" "$(SITE_DISTRIBUTION)" --dry-run
 
 # Deploy to production
 deploy: build
-	rsync -avz --delete dist/ $(DEPLOY_USER)@$(DEPLOY_HOST):$(DEPLOY_PATH)/
-	@echo "Deployed to https://$(DEPLOY_HOST)"
+	infra/sync-site.sh dist "$(SITE_BUCKET)" "$(SITE_DISTRIBUTION)"

@@ -1,9 +1,13 @@
-name: Deploy to Linode
+name: Deploy to AWS
 
 on:
   push:
     branches:
       - main
+
+permissions:
+  contents: read
+  id-token: write
 
 jobs:
   build-and-deploy:
@@ -35,25 +39,17 @@ jobs:
       - name: Build site
         run: npm run build
 
-      - name: Setup SSH key
-        env:
-          SSH_KEY: ${{ secrets.LINODE_SSH_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          echo "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H ${{ secrets.LINODE_HOST }} >> ~/.ssh/known_hosts 2>/dev/null || true
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: us-east-1
 
-      - name: Deploy to Linode
-        env:
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          LINODE_HOST: ${{ secrets.LINODE_HOST }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          rsync -avz --delete \
-            -e "ssh -i ~/.ssh/deploy_key" \
-            dist/ ${{ secrets.DEPLOY_USER }}@${{ secrets.LINODE_HOST }}:${{ secrets.DEPLOY_PATH }}/
+      - name: Install rclone
+        run: sudo apt-get update -q && sudo apt-get install -y -q rclone
 
-      - name: Cleanup SSH key
-        if: always()
-        run: rm -f ~/.ssh/deploy_key
+      - name: Upload to S3
+        run: infra/sync-site.sh dist "${{ vars.SITE_BUCKET }}" "${{ vars.SITE_DISTRIBUTION }}"
+
+      - name: Smoke test
+        run: node infra/smoke-test.js https://jmchilton.net --www https://www.jmchilton.net

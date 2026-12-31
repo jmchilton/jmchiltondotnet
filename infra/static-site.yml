@@ -1,0 +1,226 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: One static site - private S3 bucket behind CloudFront. Deploy in us-east-1.
+
+Parameters:
+  DomainName:
+    Type: String
+  AlternateName:
+    Type: String
+    Default: ''
+    Description: Optional second hostname, e.g. the www name.
+  GitHubRepo:
+    Type: String
+    Default: ''
+    Description: Optional owner/repo whose main branch may deploy this site.
+
+Conditions:
+  HasAlternate:
+    Fn::Not: [{ 'Fn::Equals': [{ Ref: AlternateName }, ''] }]
+  HasGitHub:
+    Fn::Not: [{ 'Fn::Equals': [{ Ref: GitHubRepo }, ''] }]
+
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: drop-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  # ListBucket makes missing files a 404; without it S3 answers 403.
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket:
+        Ref: Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action:
+              - s3:GetObject
+              - s3:ListBucket
+            Resource:
+              - Fn::GetAtt: [Bucket, Arn]
+              - Fn::Sub: '${Bucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn:
+                  Fn::Sub: 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+
+  # Creation waits until the validation CNAMEs exist in DNS.
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName:
+        Ref: DomainName
+      SubjectAlternativeNames:
+        Fn::If: [HasAlternate, [{ Ref: AlternateName }], { Ref: 'AWS::NoValue' }]
+      ValidationMethod: DNS
+
+  OriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name:
+          Fn::Sub: '${AWS::StackName}'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  UrlRewrite:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name:
+        Fn::Sub: '${AWS::StackName}-url-rewrite'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Serve index.html for folders, add missing trailing slashes
+        Runtime: cloudfront-js-2.0
+      # Extensions start with a letter, so folders named like foo_26.1 are not files.
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var uri = request.uri;
+          if (uri.endsWith('/')) {
+            request.uri = uri + 'index.html';
+            return request;
+          }
+          if (/\.[A-Za-z][A-Za-z0-9_]*$/.test(uri)) return request;
+          var query = Object.keys(request.querystring)
+            .map(function (key) {
+              var entry = request.querystring[key];
+              return (entry.multiValue || [entry])
+                .map(function (item) {
+                  return item.value === '' ? key : key + '=' + item.value;
+                })
+                .join('&');
+            })
+            .join('&');
+          // Collapse leading slashes so //host cannot become an off-site redirect.
+          var path = uri.replace(/^[\/\\]+/, '/') + '/';
+          return {
+            statusCode: 301,
+            statusDescription: 'Moved Permanently',
+            headers: { location: { value: path + (query ? '?' + query : '') } },
+          };
+        }
+
+  SecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name:
+          Fn::Sub: '${AWS::StackName}-headers'
+        SecurityHeadersConfig:
+          FrameOptions:
+            FrameOption: SAMEORIGIN
+            Override: true
+          ContentTypeOptions:
+            Override: true
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment:
+          Ref: DomainName
+        Aliases:
+          - Ref: DomainName
+          - Fn::If: [HasAlternate, { Ref: AlternateName }, { Ref: 'AWS::NoValue' }]
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          AcmCertificateArn:
+            Ref: Certificate
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        Origins:
+          - Id: bucket
+            DomainName:
+              Fn::GetAtt: [Bucket, RegionalDomainName]
+            OriginAccessControlId:
+              Ref: OriginAccess
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: bucket
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          # AWS managed policy: CachingOptimized
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId:
+            Ref: SecurityHeaders
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN:
+                Fn::GetAtt: [UrlRewrite, FunctionARN]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Condition: HasGitHub
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated:
+                Fn::ImportValue: github-oidc-arn
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub:
+                  Fn::Sub: 'repo:${GitHubRepo}:ref:refs/heads/main'
+      Policies:
+        - PolicyName: deploy-site
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource:
+                  Fn::GetAtt: [Bucket, Arn]
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource:
+                  Fn::Sub: '${Bucket.Arn}/*'
+              - Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource:
+                  Fn::Sub: 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+
+Outputs:
+  BucketName:
+    Value:
+      Ref: Bucket
+  DistributionId:
+    Value:
+      Ref: Distribution
+  CloudFrontDomain:
+    Description: DNS target for the site's hostnames.
+    Value:
+      Fn::GetAtt: [Distribution, DomainName]
+  DeployRoleArn:
+    Condition: HasGitHub
+    Value:
+      Fn::GetAtt: [DeployRole, Arn]
